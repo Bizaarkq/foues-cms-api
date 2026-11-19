@@ -34,9 +34,16 @@ El frontend se construye desde el repo hermano `../foues-cms-frontend`.
                        └───────────┘
 
   Volúmenes con datos (¡son EL sitio — cuidarlos!):
-  · foues-cms-db       → base de datos MySQL (todo el contenido)
-  · foues-cms-uploads  → media subida (imágenes, PDFs, páginas de revista)
+  · foues_foues-cms-db       → base de datos MySQL (todo el contenido)
+  · foues_foues-cms-uploads  → media subida (imágenes, PDFs, páginas de revista)
 ```
+
+> **Nombres reales de los volúmenes**: Compose antepone el nombre del proyecto
+> (`foues_`) a los volúmenes declarados en `docker-compose.yml`. Los comandos
+> de `docker volume` y `docker run -v` tienen que usar el nombre completo
+> (`foues_foues-cms-db`, `foues_foues-cms-uploads`); con el nombre corto,
+> `docker run -v` crea un volumen NUEVO y vacío sin avisar. Verificalo con
+> `docker volume ls`.
 
 | Servicio | Contenedor | Puerto interno | Healthcheck | Depende de |
 |---|---|---|---|---|
@@ -111,8 +118,8 @@ CAMPUS_VIRTUAL_URL=https://campus.ues.edu.sv
 SITE_ORIGIN=https://FRONTEND_DOMAIN
 ```
 
-Los 3 tokens (`STRAPI_API_TOKEN`, `FORM_SUBMIT_TOKEN`, `MAGAZINE_TRACK_TOKEN`)
-quedan vacíos por ahora — se generan en el paso 3.4.
+Los 5 tokens (`STRAPI_API_TOKEN`, `FORM_SUBMIT_TOKEN`, `MAGAZINE_TRACK_TOKEN`,
+`SITE_USER_TOKEN`, `DOCUMENT_TOKEN`) quedan vacíos por ahora — se generan en el paso 3.4.
 
 ### 3.3 Primer arranque
 
@@ -133,12 +140,13 @@ docker compose run --rm cms pnpm data:migrate
 docker compose run --rm cms node scripts/create-api-tokens.js
 ```
 
-Pegá los tres valores impresos en el `.env`:
+Pegá los cinco valores impresos en el `.env`:
 
 ```bash
 STRAPI_API_TOKEN=...      # lectura GraphQL del frontend
 FORM_SUBMIT_TOKEN=...     # envío de formularios (scope mínimo)
 MAGAZINE_TRACK_TOKEN=...  # métricas de la revista (scope mínimo)
+SITE_USER_TOKEN=...       # registro de inicios de sesión del sitio (scope mínimo)
 DOCUMENT_TOKEN=...        # repositorio de documentos (scope mínimo)
 ```
 
@@ -167,8 +175,8 @@ administrador. Ese usuario es el dueño del CMS: guardá la contraseña bien.
    - URL: `http://FRONTEND_DOMAIN/api/revalidate`
    - Header: `x-revalidate-secret` = el valor de `REVALIDATE_SECRET` del `.env`
    - Eventos: create/update/delete (+publish/unpublish) de **TODOS los content
-     types que alimentan el render** — page, route, footer, global-theme,
-     block-group, staff, organizational-unit, form, magazine-issue,
+     types que alimentan el render** — page, route, article, footer,
+     global-theme, site-setting, block-group, staff, organizational-unit, form, magazine-issue,
      publication, mobile-navbar, document, document-category. Si falta uno,
      sus cambios tardan hasta 24 h en verse (caché ISR).
 3. **mainField de relaciones** (cosmético pero ayuda mucho al editor):
@@ -227,11 +235,11 @@ atrás sin backup (§7).
 
 ```bash
 docker compose down                          # apaga el stack
-docker volume rm foues-cms-db foues-cms-uploads   # ← el punto de no retorno
+docker volume rm foues_foues-cms-db foues_foues-cms-uploads   # ← el punto de no retorno
 docker compose up -d --build
 docker compose run --rm cms pnpm data:migrate
 docker compose run --rm cms node scripts/create-api-tokens.js   # tokens NUEVOS
-# pegar los 3 tokens nuevos en .env, luego:
+# pegar los 5 tokens nuevos en .env, luego:
 docker compose up -d --build foues
 ```
 
@@ -253,7 +261,7 @@ todo lo firmado con los viejos muere (sesiones de admin, tokens → rotar §6.9)
 
 ```bash
 docker compose down
-docker volume rm foues-cms-db        # solo la base
+docker volume rm foues_foues-cms-db        # solo la base
 docker compose up -d --build
 docker compose run --rm cms pnpm data:migrate
 docker compose run --rm cms node scripts/create-api-tokens.js
@@ -397,7 +405,7 @@ desincronizado del build del frontend).
 
 ```bash
 docker compose run --rm cms node scripts/create-api-tokens.js --rotate
-# pegar los 3 valores nuevos en .env y rebuildear el frontend:
+# pegar los 5 valores nuevos en .env y rebuildear el frontend:
 docker compose up -d --build foues
 ```
 
@@ -425,7 +433,7 @@ docker exec db mysqldump -u root -p"$DB_ROOT_PASSWORD" --single-transaction \
   --routines "$DB_NAME" | gzip > backup-db-$(date +%F).sql.gz
 
 # Media (tar del volumen de uploads)
-docker run --rm -v foues-cms-uploads:/uploads -v "$PWD":/backup alpine \
+docker run --rm -v foues_foues-cms-uploads:/uploads -v "$PWD":/backup alpine \
   tar czf /backup/backup-uploads-$(date +%F).tar.gz -C /uploads .
 ```
 
@@ -440,7 +448,7 @@ gunzip < backup-db-YYYY-MM-DD.sql.gz | \
   docker exec -i db mysql -u root -p"$DB_ROOT_PASSWORD" "$DB_NAME"
 
 # Media
-docker run --rm -v foues-cms-uploads:/uploads -v "$PWD":/backup alpine \
+docker run --rm -v foues_foues-cms-uploads:/uploads -v "$PWD":/backup alpine \
   sh -c "rm -rf /uploads/* && tar xzf /backup/backup-uploads-YYYY-MM-DD.tar.gz -C /uploads"
 
 docker compose restart cms foues
@@ -465,13 +473,13 @@ secretos del `.env` son los mismos de cuando se hizo el dump.
 | Revalidar caché a mano | `curl -X POST http://FRONTEND_DOMAIN/api/revalidate -H "x-revalidate-secret: …" -d '{"model":"page"}'` |
 | Backup DB | ver §7.1 |
 | Apagar todo (sin borrar datos) | `docker compose down` |
-| Borrar TODO (datos incluidos) | `docker compose down && docker volume rm foues-cms-db foues-cms-uploads` |
+| Borrar TODO (datos incluidos) | `docker compose down && docker volume rm foues_foues-cms-db foues_foues-cms-uploads` |
 
 ### Las 3 reglas de oro
 
 1. **Build antes de migrate** — una imagen vieja corriendo `data:migrate`
    borra content types nuevos con sus datos (§4).
-2. **Nunca toques `foues-cms-db` ni `foues-cms-uploads` sin backup** — son el
+2. **Nunca toques `foues_foues-cms-db` ni `foues_foues-cms-uploads` sin backup** — son el
    sitio entero (§7).
 3. **`STRAPI_PUBLIC_URL` = `CMS_DOMAIN`** — si divergen, la media se rompe
    para los visitantes (§6.7).
