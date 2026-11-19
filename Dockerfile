@@ -7,6 +7,10 @@ ARG BUILD_ENV=production
 # ---- Stage: Base (compartido) ----
 FROM node:22-alpine AS base
 RUN apk update && apk add --no-cache build-base gcc autoconf automake zlib-dev libpng-dev vips-dev git poppler-utils > /dev/null 2>&1
+# Cache de corepack en ruta legible por el usuario `node` — sin esto, pnpm se
+# descarga en runtime (el cache por defecto queda en /root/.cache) y el
+# contenedor crashea si no hay red/DNS
+ENV COREPACK_HOME=/opt/corepack
 RUN corepack enable && corepack prepare pnpm@11.8.0 --activate
 WORKDIR /opt/app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -24,6 +28,7 @@ RUN pnpm run build
 # ---- Stage: Imagen Final de Producción ----
 FROM node:22-alpine AS production
 RUN apk add --no-cache vips-dev poppler-utils
+ENV COREPACK_HOME=/opt/corepack
 RUN corepack enable && corepack prepare pnpm@11.8.0 --activate
 ENV NODE_ENV=production
 WORKDIR /opt/app

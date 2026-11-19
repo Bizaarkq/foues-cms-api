@@ -1,9 +1,28 @@
 import type { Core } from '@strapi/strapi';
 
-const config: Core.Config.Middlewares = [
+const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Middlewares => {
+  // The Vite dev client needs an inline bootstrap script and the HMR
+  // websocket (ws://localhost:5173), both blocked by the default CSP.
+  const isDev = env('NODE_ENV') !== 'production';
+
+  return [
   'strapi::logger',
   'strapi::errors',
-  'strapi::security',
+  {
+    name: 'strapi::security',
+    config: {
+      contentSecurityPolicy: {
+        useDefaults: true,
+        directives: {
+          'script-src': ["'self'", ...(isDev ? ["'unsafe-inline'"] : [])],
+          'connect-src': ["'self'", 'https:', ...(isDev ? ['ws:'] : [])],
+          'img-src': ["'self'", 'data:', 'blob:', 'market-assets.strapi.io'],
+          'media-src': ["'self'", 'data:', 'blob:', 'market-assets.strapi.io'],
+          upgradeInsecureRequests: null,
+        },
+      },
+    },
+  },
   {
     name: 'strapi::cors',
     config: {
@@ -66,6 +85,7 @@ const config: Core.Config.Middlewares = [
   'global::document-access',
   'strapi::favicon',
   'strapi::public',
-];
+  ];
+};
 
 export default config;

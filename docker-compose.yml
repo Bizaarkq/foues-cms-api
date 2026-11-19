@@ -32,6 +32,8 @@ services:
 
   cms:
     container_name: cms
+    ports:
+      - "8000:1337"
     build:
       context: .
       dockerfile: Dockerfile
@@ -48,6 +50,8 @@ services:
       DATABASE_SSL: "false"
       HOST: 0.0.0.0
       PORT: 1337
+      # Admite el host del CMS en el dev server de Vite (admin panel)
+      CMS_DOMAIN: ${CMS_DOMAIN:-cms.test.odontologia.ues.edu.sv}
       APP_KEYS: ${STRAPI_APP_KEYS}
       API_TOKEN_SALT: ${STRAPI_API_TOKEN_SALT}
       ADMIN_JWT_SECRET: ${STRAPI_ADMIN_JWT_SECRET}
@@ -100,6 +104,8 @@ services:
 
   foues:
     container_name: foues
+    ports:
+      - "3000:3000"
     build:
       context: ../foues-cms-frontend
       dockerfile: Dockerfile

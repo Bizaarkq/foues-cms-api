@@ -8,5 +8,8 @@ export default (config: UserConfig) => {
         '@': '/src',
       },
     },
+    server: {
+      allowedHosts: process.env.CMS_DOMAIN ? [process.env.CMS_DOMAIN] : [],
+    },
   });
 };
