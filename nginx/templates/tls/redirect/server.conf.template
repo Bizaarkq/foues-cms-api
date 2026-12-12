@@ -1,6 +1,8 @@
 # Same as TLS_MODE=on, plus sending every plain HTTP request to HTTPS.
 include /etc/nginx/conf.d/tls/on/server.conf;
 
+# 307 and not 301: browsers do not cache it, so TLS_MODE can be rolled back, and
+# it keeps the method, so a webhook still pointing at http:// stays a POST.
 if ($scheme = http) {
-    return 301 https://$host$request_uri;
+    return 307 https://$host$request_uri;
 }

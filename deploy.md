@@ -202,7 +202,7 @@ oficial). Se controla con `TLS_MODE` en el `.env`:
 |---|---|
 | `off` (default) | Solo HTTP, no pide certificados |
 | `on` | HTTP y HTTPS a la vez |
-| `redirect` | Todo HTTP redirige a HTTPS, más HSTS de un día en el sitio |
+| `redirect` | Todo HTTP redirige a HTTPS, más HSTS de un día |
 
 **Requisito**: puertos 80 y 443 abiertos desde internet hacia el servidor. El
 80 tiene que seguir abierto siempre: Let's Encrypt valida por ahí, también en
@@ -211,7 +211,7 @@ cada renovación.
 **Paso 1: obtener el certificado.** `TLS_MODE=on` en el `.env` y:
 
 ```bash
-docker compose up -d nginx
+docker compose pull nginx && docker compose up -d nginx
 docker logs nginx 2>&1 | grep -i acme        # errores de emisión, si los hay
 ```
 
@@ -242,8 +242,8 @@ docker compose up -d --build     # STRAPI_PUBLIC_URL se hornea en el frontend
 Y fuera del `.env`:
 
 - Google Cloud Console: autorizar `https://FRONTEND_DOMAIN/api/auth/callback/google`.
-- Admin → Settings → Webhooks: pasar la URL a `https://`. La redirección
-  convierte el POST en GET, así que con `http://` deja de revalidar.
+- Admin → Settings → Webhooks: pasar la URL a `https://`, para no depender
+  de la redirección.
 
 **Volver atrás**: `TLS_MODE=on`, revertir las URLs y repetir el `up`. Quien haya
 entrado por HTTPS puede seguir forzado a usarlo hasta un día (HSTS).

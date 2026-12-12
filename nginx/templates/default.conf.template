@@ -3,10 +3,10 @@
 # clear error instead of silently serving plain HTTP.
 include /etc/nginx/conf.d/tls/${TLS_MODE}/http.conf;
 
-# HSTS makes browsers refuse plain HTTP for `max-age` seconds and cannot be
+# Used by both server blocks. HSTS makes browsers refuse plain HTTP for `max-age` seconds and cannot be
 # taken back, so it starts at one day and only once HTTP already redirects.
 # nginx omits the header when the value is empty.
-map "${TLS_MODE}:$scheme" $foues_hsts {
+map "${TLS_MODE}:$scheme" $hsts_policy {
     "redirect:https" "max-age=86400";
     default "";
 }
@@ -44,7 +44,7 @@ server {
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
     add_header Content-Security-Policy "frame-ancestors 'self'; base-uri 'self'; object-src 'none'" always;
-    add_header Strict-Transport-Security $foues_hsts always;
+    add_header Strict-Transport-Security $hsts_policy always;
     proxy_hide_header X-Powered-By;
 
     location / {
@@ -74,6 +74,12 @@ server {
     resolver 127.0.0.11 valid=10s ipv6=off;
     set $cms_upstream http://cms:1337;
     proxy_hide_header X-Powered-By;
+
+    # Strapi sends a one-year HSTS with includeSubDomains by default, which
+    # browsers would honour as soon as HTTPS works, even with TLS_MODE=on.
+    # Replace it with the same policy as the public site.
+    proxy_hide_header Strict-Transport-Security;
+    add_header Strict-Transport-Security $hsts_policy always;
 
     # Rate limit the public, ticket-gated direct-upload endpoint (browsers
     # POST here unauthenticated, gated only by a short-lived ticket — see

@@ -81,7 +81,9 @@ services:
       start_period: 180s
 
   nginx:
-    image: nginx:alpine
+    # 1.31 incluye el módulo ACME. Con `nginx:alpine` un servidor con una imagen
+    # vieja en caché no arrancaría: `up` no vuelve a descargar un tag existente.
+    image: nginx:1.31-alpine
     container_name: nginx
     restart: unless-stopped
     # El módulo ACME viene en la imagen oficial pero no se carga solo. Cargarlo
