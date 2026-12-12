@@ -110,6 +110,9 @@ CAMPUS_VIRTUAL_URL=https://campus.ues.edu.sv
 # ⚠️ Mientras el servidor no tenga TLS hay que declararlo con http://, o el
 # navegador bloquea las subidas.
 SITE_ORIGIN=http://test.odontologia.ues.edu.sv
+
+# HTTPS: dejar en off en el primer deploy; se activa en §3.9
+TLS_MODE=off
 ```
 
 Los 3 tokens (`STRAPI_API_TOKEN`, `FORM_SUBMIT_TOKEN`, `MAGAZINE_TRACK_TOKEN`)
@@ -189,6 +192,68 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:80 -H "Host: $CMS_DOMA
 
 Y en el navegador: la home carga con contenido, `/admin` entra, una edición
 de contenido publicada se ve reflejada en el sitio (webhook funcionando).
+
+### 3.9 Activar HTTPS (Let's Encrypt)
+
+nginx pide y renueva los certificados solo (módulo ACME incluido en la imagen
+oficial). Se controla con `TLS_MODE` en el `.env`:
+
+| Valor | Efecto |
+|---|---|
+| `off` (default) | Solo HTTP, no pide certificados |
+| `on` | HTTP y HTTPS a la vez |
+| `redirect` | Todo HTTP redirige a HTTPS, más HSTS de un día en el sitio |
+
+**Requisito**: puertos 80 y 443 abiertos desde internet hacia el servidor. El
+80 tiene que seguir abierto siempre: Let's Encrypt valida por ahí, también en
+cada renovación.
+
+**Paso 1: obtener el certificado.** `TLS_MODE=on` en el `.env` y:
+
+```bash
+docker compose up -d nginx
+docker logs nginx 2>&1 | grep -i acme        # errores de emisión, si los hay
+```
+
+En menos de un minuto, **desde afuera del servidor**:
+
+```bash
+curl -I https://FRONTEND_DOMAIN
+curl -I https://CMS_DOMAIN/admin
+```
+
+Si se queda sin respuesta, el 443 está cerrado en el firewall. No sigas al
+paso 2: con la redirección activa el sitio quedaría inaccesible.
+
+**Paso 2: pasar todo a HTTPS.** Cambiar juntos, en el `.env`:
+
+```bash
+TLS_MODE=redirect
+AUTH_URL=https://FRONTEND_DOMAIN
+NEXTAUTH_URL=https://FRONTEND_DOMAIN
+STRAPI_PUBLIC_URL=https://CMS_DOMAIN
+SITE_ORIGIN=https://FRONTEND_DOMAIN
+```
+
+```bash
+docker compose up -d --build     # STRAPI_PUBLIC_URL se hornea en el frontend
+```
+
+Y fuera del `.env`:
+
+- Google Cloud Console: autorizar `https://FRONTEND_DOMAIN/api/auth/callback/google`.
+- Admin → Settings → Webhooks: pasar la URL a `https://`. La redirección
+  convierte el POST en GET, así que con `http://` deja de revalidar.
+
+**Volver atrás**: `TLS_MODE=on`, revertir las URLs y repetir el `up`. Quien haya
+entrado por HTTPS puede seguir forzado a usarlo hasta un día (HSTS).
+
+Los certificados viven en el volumen `foues_foues-nginx-acme`. Borrarlo obliga a
+pedirlos de nuevo, y Let's Encrypt limita cuántas veces por semana se puede.
+Para hacer pruebas sin gastar ese límite:
+`ACME_DIRECTORY_URL=https://acme-staging-v02.api.letsencrypt.org/directory`
+(el navegador los marca como no confiables; al terminar, quitar la variable y
+borrar el volumen).
 
 ---
 

@@ -1,6 +1,20 @@
+# TLS_MODE (.env) picks a directory under templates/tls: off | on | redirect.
+# The includes are not globs on purpose: an unknown value stops nginx with a
+# clear error instead of silently serving plain HTTP.
+include /etc/nginx/conf.d/tls/${TLS_MODE}/http.conf;
+
+# HSTS makes browsers refuse plain HTTP for `max-age` seconds and cannot be
+# taken back, so it starts at one day and only once HTTP already redirects.
+# nginx omits the header when the value is empty.
+map "${TLS_MODE}:$scheme" $foues_hsts {
+    "redirect:https" "max-age=86400";
+    default "";
+}
+
 server {
     listen 80;
     server_name ${FRONTEND_DOMAIN};
+    include /etc/nginx/conf.d/tls/${TLS_MODE}/server.conf;
 
     # Document-repository uploads (browser -> this domain -> foues:3000 ->
     # cms:1337 over the internal Docker network, streamed all the way
@@ -24,12 +38,13 @@ server {
     # Strapi's own `strapi::security` middleware already sends its set.
     # The CSP only covers directives that cannot break Next.js inline scripts;
     # a full script-src policy needs per-request nonces in the frontend.
-    # HSTS is left out until the site is served over TLS.
+    # HSTS is only sent when TLS_MODE=redirect (see the map at the top).
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "SAMEORIGIN" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
     add_header Content-Security-Policy "frame-ancestors 'self'; base-uri 'self'; object-src 'none'" always;
+    add_header Strict-Transport-Security $foues_hsts always;
     proxy_hide_header X-Powered-By;
 
     location / {
@@ -48,6 +63,7 @@ server {
 server {
     listen 80;
     server_name ${CMS_DOMAIN};
+    include /etc/nginx/conf.d/tls/${TLS_MODE}/server.conf;
 
     # Kept in lockstep with the FRONTEND_DOMAIN block above (same 500 MB
     # ceiling) so direct admin-panel media uploads through this domain

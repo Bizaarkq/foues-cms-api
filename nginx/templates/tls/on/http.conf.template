@@ -1,0 +1,13 @@
+# Let's Encrypt issuer, handled by nginx itself (ngx_http_acme_module, shipped
+# with the official image and loaded in docker-compose.yml). nginx requests
+# and renews the certificates; there is no certbot and no reload to schedule.
+#
+# `state_path` is a named volume: losing it would request new certificates on
+# every deploy and run into Let's Encrypt's rate limits.
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+acme_issuer letsencrypt {
+    uri ${ACME_DIRECTORY_URL};
+    state_path /var/cache/nginx/acme;
+    accept_terms_of_service;
+}

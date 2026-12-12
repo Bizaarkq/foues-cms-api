@@ -96,6 +96,9 @@ CAMPUS_VIRTUAL_URL=
 # --- nginx (dominios públicos del reverse proxy) ---
 FRONTEND_DOMAIN=test.odontologia.ues.edu.sv
 CMS_DOMAIN=cms.test.odontologia.ues.edu.sv
+# HTTPS with Let's Encrypt: off | on | redirect. Read deploy.md 3.9 before
+# changing it: ports 80 and 443 must be reachable from the internet.
+TLS_MODE=off
 EOF
 
 echo ".env generated."

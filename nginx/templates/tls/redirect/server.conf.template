@@ -1,0 +1,6 @@
+# Same as TLS_MODE=on, plus sending every plain HTTP request to HTTPS.
+include /etc/nginx/conf.d/tls/on/server.conf;
+
+if ($scheme = http) {
+    return 301 https://$host$request_uri;
+}
