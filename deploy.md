@@ -97,7 +97,7 @@ NEXTAUTH_URL=http://test.odontologia.ues.edu.sv
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
 
-# Producción
+# Producción (generate-env.sh ya lo deja así; no usar development en un servidor)
 BUILD_ENV=production
 
 # Opcional: link de Campus Virtual en el navbar (vacío = no se muestra)
@@ -106,9 +106,10 @@ CAMPUS_VIRTUAL_URL=https://campus.ues.edu.sv
 # Origen público del sitio, habilitado en el CORS del CMS: el navegador
 # ahora sube documentos directo al CMS (POST /documents/upload/:ticket, sin
 # pasar por el frontend), así que el CMS debe permitir explícitamente ese
-# origen. Vacío = solo se permite http://localhost:3000 (sirve para dev
-# local, pero rompe las subidas directas en producción).
-SITE_ORIGIN=https://FRONTEND_DOMAIN
+# origen, con el esquema REAL del sitio. Vacío = https://FRONTEND_DOMAIN.
+# ⚠️ Mientras el servidor no tenga TLS hay que declararlo con http://, o el
+# navegador bloquea las subidas.
+SITE_ORIGIN=http://test.odontologia.ues.edu.sv
 ```
 
 Los 3 tokens (`STRAPI_API_TOKEN`, `FORM_SUBMIT_TOKEN`, `MAGAZINE_TRACK_TOKEN`)
@@ -302,9 +303,11 @@ healthy de esa cadena es el culpable; los de después son víctimas.
 
 `docker logs cms --tail 50` y buscá:
 
-- **`STRAPI_JWT_SECRET is required`** → falta en el `.env` (el compose
-  hard-failea a propósito). Corré `./scripts/generate-env.sh --force` o
-  agregala a mano.
+- **`STRAPI_... is required`** → falta ese secreto en el `.env` (el compose
+  hard-failea a propósito con todos los de Strapi). Agregá solo el que falta,
+  por ejemplo con `openssl rand -base64 32`. No uses
+  `generate-env.sh --force` en un servidor en uso: regenera todos los secretos
+  e invalida los tokens de API y las sesiones.
 - **`connect EHOSTUNREACH`/`ECONNREFUSED` hacia la DB** → primero mirá §6.1;
   si `db` está healthy, es el bridge roto → §6.6.
 - **Error en una migración** (`[data-migrations] ... failed`) → cada
