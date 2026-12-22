@@ -108,7 +108,14 @@ CAMPUS_VIRTUAL_URL=https://campus.ues.edu.sv
 # pasar por el frontend), así que el CMS debe permitir explícitamente ese
 # origen. Vacío = solo se permite http://localhost:3000 (sirve para dev
 # local, pero rompe las subidas directas en producción).
+# El CMS también lo usa para armar el enlace de "Preview" de las páginas:
+# debe llevar el esquema real (http:// mientras el servidor no tenga TLS).
 SITE_ORIGIN=https://FRONTEND_DOMAIN
+
+# Firma los enlaces de "Preview". Lo comparten el CMS y el frontend.
+# generate-env.sh lo genera; en un .env anterior hay que agregarlo a mano
+# (openssl rand -hex 32). Vacío = el botón "Preview" no aparece.
+PREVIEW_SECRET=...
 ```
 
 Los 3 tokens (`STRAPI_API_TOKEN`, `FORM_SUBMIT_TOKEN`, `MAGAZINE_TRACK_TOKEN`)
