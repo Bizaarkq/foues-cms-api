@@ -12,7 +12,8 @@ This file is the **single source of truth for architecture decisions** — there
 
 - `develop` is the working branch (will be promoted to `main` when v1 is ready). GitHub account `Bizaarkq` is Edwin (solo dev).
 - Conventional commits, optionally gitmoji-prefixed (`✨ feat(...)`, `🐛 fix(...)`). No AI attribution.
-- Verification gate: `npx tsc --noEmit`. There is no test runner or linter configured yet — adding tests (here and in the frontend) is planned, not a decision against them.
+- Verification gate: `npx tsc --noEmit` and `pnpm test` (Node's built-in runner over `tests/`, needs Node ≥ 22.18). No linter configured yet.
+- Draft preview: `config/admin.ts` enables the "Preview" button on pages when `SITE_ORIGIN` and `PREVIEW_SECRET` are set. `src/utils/preview-url.ts` signs the link; the frontend checks it (see its CLAUDE.md → "Draft preview").
 
 ## Commands
 
@@ -52,7 +53,7 @@ route (nav tree + access control) → page (dynamic zone "content") → block co
 - **`api::route.route`** — tree of `path`/`label`/`order`/`type`/`active` driving navigation. Access control source of truth: `visibility` enum (`public` | `requires-login`) plus `allowed_roles` (manyToMany → `api::user-role.user-role`, inverse `routes`; empty = no role restriction, non-empty = the frontend requires a session AND a matching role key). Enforcement happens in the frontend Server Component after resolving the route (NOT in the proxy/middleware); the role is read at login, so role changes require a re-login (accepted limitation). The boolean field is named `active` because **Strapi v5 GraphQL reserves the field name `enabled`**.
 - **`api::page.page`** — `title`, `layout` (`default` | `full-width`), `content` dynamic zone holding the block components in `src/components/blocks/`.
 - **`api::mobile-navbar.mobile-navbar`** — single type governing the frontend's mobile bottom bar: repeatable `navigation.mobile-nav-item` component (**max 3, schema-enforced**) with `label`, `icon` (lucide), and either a `route` relation (internal target — must be an active `type: page` route; the frontend drops anything else) or `external_url` (external wins if both are set). "Inicio" and "Menú" are hardcoded in the frontend; seeded by data migration 005.
-- **Frontend contract**: every block maps to an inline GraphQL fragment in `foues-cms-frontend/lib/strapi.ts` (`LEAF_BLOCK_FRAGMENTS`), a `TYPENAME_TO_COMPONENT` entry, a `normalizeBlocks` pass, and a component registry entry. Adding or changing a block schema here is incomplete until those frontend pieces are updated.
+- **Frontend contract**: the frontend generates its GraphQL fragments and block list from these schemas. After adding or changing a block here (in BOTH dynamic zones, `page.content` and `block-group.blocks`), run `pnpm blocks:sync` in `foues-cms-frontend`; its type check then lists what is missing (type, component, registry entry).
 - **Nested blocks**: Strapi v5 cannot nest dynamic zones inside components, so nesting uses `blocks.section` → relation to the `block-group` collection type (a reusable container of flat blocks), max 2 levels. GraphQL `depthLimit` is 10 in `config/plugins.ts` specifically to allow this — don't lower it.
 - **Intentionally unused schemas**: `blocks/hero.json`, `blocks/dynamic-collection.json` and `api::article` are NOT in any dynamic zone or frontend query. They are kept on purpose for when the final frontend design lands — do not delete them as "dead code".
 
@@ -85,7 +86,7 @@ Seed data lives in `src/seeds/` (JSON) and is applied by ordered data migrations
 ## Forms
 
 - `api::form.form` defines fields with the `elements.form-field` component; `api::form-submission.form-submission` stores answers as a single `data` JSON attribute (deliberate decision: dynamic per-form collections would require a server restart in production/Docker).
-- CSV export is an admin panel extension, `src/admin/extensions/FormSubmissionsPanel/` — CSV is built client-side (`csvExport.ts`: UTF-8 BOM, CRLF, tab-prefix formula-injection hardening). There is no public export endpoint; controller/router for form-submission are stock core.
+- CSV export is an admin panel extension, `src/admin/extensions/FormSubmissionsPanel/` — CSV is built client-side (`csvExport.ts`: UTF-8 BOM, CRLF, tab-prefix formula-injection hardening). There is no public export endpoint; controller/router for form-submission are stock core. The type is hidden from the Content Manager, so its `read` permission is registered by `src/extensions/content-manager/strapi-server.ts` (Strapi skips hidden types, which would leave every role with a 403). Super Admin gets it automatically; grant it to other roles in Settings → Roles. Any hidden type read by an admin panel must be listed there.
 - Frontend submits via a restricted API token; setup steps in `docs/forms-api-token.md` (`FORM_SUBMIT_TOKEN`: scopes `form.findOne` + `form-submission.create` only).
 
 ## Cache invalidation

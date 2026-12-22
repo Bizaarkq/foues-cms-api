@@ -108,8 +108,14 @@ CAMPUS_VIRTUAL_URL=https://campus.ues.edu.sv
 # pasar por el frontend), así que el CMS debe permitir explícitamente ese
 # origen, con el esquema REAL del sitio. Vacío = https://FRONTEND_DOMAIN.
 # ⚠️ Mientras el servidor no tenga TLS hay que declararlo con http://, o el
-# navegador bloquea las subidas.
+# navegador bloquea las subidas. El CMS también lo usa para armar el enlace
+# de "Preview" de las páginas.
 SITE_ORIGIN=http://test.odontologia.ues.edu.sv
+
+# Firma los enlaces de "Preview". Lo comparten el CMS y el frontend.
+# generate-env.sh lo genera; en un .env anterior hay que agregarlo a mano
+# (openssl rand -hex 32). Vacío = el botón "Preview" no aparece.
+PREVIEW_SECRET=...
 
 # HTTPS: dejar en off en el primer deploy; se activa en §3.9
 TLS_MODE=off

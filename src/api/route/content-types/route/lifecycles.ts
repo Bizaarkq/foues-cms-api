@@ -2,7 +2,8 @@
  * route lifecycles — path validation at the source.
  *
  * The frontend app router owns some first segments: /revista/{slug} (magazine
- * editions), /articulos/{slug} (article detail), /login, /api/* and /_next/*.
+ * editions), /articulos/{slug} (article detail), /login, /session-view/*
+ * (internal variant for signed-in visitors), /api/* and /_next/*.
  * A CMS route starting with one of them would be shadowed by the static
  * Next.js route and never render. "pagina" is reserved in ANY position:
  * `{path}/pagina/{n}` is the virtual pagination child of `{path}`, so a real
@@ -18,6 +19,7 @@ const RESERVED_FIRST_SEGMENTS = [
   'magazine',
   'articulos',
   'login',
+  'session-view',
   'api',
   '_next',
 ];
