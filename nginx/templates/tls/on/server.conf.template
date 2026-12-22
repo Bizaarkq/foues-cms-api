@@ -1,0 +1,9 @@
+# Included by both server blocks: adds HTTPS next to the port 80 listener,
+# which must stay open because Let's Encrypt validates the domain through it.
+# The certificate covers the block's own `server_name`.
+listen 443 ssl;
+
+acme_certificate letsencrypt;
+ssl_certificate $acme_certificate;
+ssl_certificate_key $acme_certificate_key;
+ssl_certificate_cache max=2;

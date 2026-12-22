@@ -1,6 +1,20 @@
+# TLS_MODE (.env) picks a directory under templates/tls: off | on | redirect.
+# The includes are not globs on purpose: an unknown value stops nginx with a
+# clear error instead of silently serving plain HTTP.
+include /etc/nginx/conf.d/tls/${TLS_MODE}/http.conf;
+
+# Used by both server blocks. HSTS makes browsers refuse plain HTTP for `max-age` seconds and cannot be
+# taken back, so it starts at one day and only once HTTP already redirects.
+# nginx omits the header when the value is empty.
+map "${TLS_MODE}:$scheme" $hsts_policy {
+    "redirect:https" "max-age=86400";
+    default "";
+}
+
 server {
     listen 80;
     server_name ${FRONTEND_DOMAIN};
+    include /etc/nginx/conf.d/tls/${TLS_MODE}/server.conf;
 
     # Document-repository uploads (browser -> this domain -> foues:3000 ->
     # cms:1337 over the internal Docker network, streamed all the way
@@ -20,6 +34,19 @@ server {
     resolver 127.0.0.11 valid=10s ipv6=off;
     set $foues_upstream http://foues:3000;
 
+    # Security headers for the public site. The CMS block does not need them:
+    # Strapi's own `strapi::security` middleware already sends its set.
+    # The CSP only covers directives that cannot break Next.js inline scripts;
+    # a full script-src policy needs per-request nonces in the frontend.
+    # HSTS is only sent when TLS_MODE=redirect (see the map at the top).
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+    add_header Content-Security-Policy "frame-ancestors 'self'; base-uri 'self'; object-src 'none'" always;
+    add_header Strict-Transport-Security $hsts_policy always;
+    proxy_hide_header X-Powered-By;
+
     location / {
         proxy_pass $foues_upstream;
         proxy_http_version 1.1;
@@ -36,6 +63,7 @@ server {
 server {
     listen 80;
     server_name ${CMS_DOMAIN};
+    include /etc/nginx/conf.d/tls/${TLS_MODE}/server.conf;
 
     # Kept in lockstep with the FRONTEND_DOMAIN block above (same 500 MB
     # ceiling) so direct admin-panel media uploads through this domain
@@ -45,6 +73,13 @@ server {
     # Same per-request resolution as the FRONTEND_DOMAIN block above.
     resolver 127.0.0.11 valid=10s ipv6=off;
     set $cms_upstream http://cms:1337;
+    proxy_hide_header X-Powered-By;
+
+    # Strapi sends a one-year HSTS with includeSubDomains by default, which
+    # browsers would honour as soon as HTTPS works, even with TLS_MODE=on.
+    # Replace it with the same policy as the public site.
+    proxy_hide_header Strict-Transport-Security;
+    add_header Strict-Transport-Security $hsts_policy always;
 
     # Rate limit the public, ticket-gated direct-upload endpoint (browsers
     # POST here unauthenticated, gated only by a short-lived ticket — see
@@ -58,6 +93,24 @@ server {
     # pre-check, which still applies to whatever gets through here.
     location ~ ^/api/documents/upload/ {
         limit_req zone=docupload burst=3 nodelay;
+        proxy_pass $cms_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_cache_bypass $http_upgrade;
+    }
+
+    # Throttle credential endpoints per client IP. Complements Strapi's own
+    # login limiter, which counts per email and so does not stop one client
+    # from trying many accounts. Case-insensitive with an optional trailing
+    # slash because Strapi's router accepts both variants. The admin panel
+    # pages live under /admin/auth/ and are not affected.
+    location ~* ^/(admin/(login|register|register-admin|forgot-password|reset-password)|api/auth/(local|local/register|forgot-password|reset-password))/?$ {
+        limit_req zone=authlogin burst=5 nodelay;
         proxy_pass $cms_upstream;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
