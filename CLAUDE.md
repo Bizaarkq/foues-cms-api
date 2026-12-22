@@ -84,7 +84,7 @@ Seed data lives in `src/seeds/` (JSON) and is applied by ordered data migrations
 ## Forms
 
 - `api::form.form` defines fields with the `elements.form-field` component; `api::form-submission.form-submission` stores answers as a single `data` JSON attribute (deliberate decision: dynamic per-form collections would require a server restart in production/Docker).
-- CSV export is an admin panel extension, `src/admin/extensions/FormSubmissionsPanel/` — CSV is built client-side (`csvExport.ts`: UTF-8 BOM, CRLF, tab-prefix formula-injection hardening). There is no public export endpoint; controller/router for form-submission are stock core.
+- CSV export is an admin panel extension, `src/admin/extensions/FormSubmissionsPanel/` — CSV is built client-side (`csvExport.ts`: UTF-8 BOM, CRLF, tab-prefix formula-injection hardening). There is no public export endpoint; controller/router for form-submission are stock core. The type is hidden from the Content Manager, so its `read` permission is registered by `src/extensions/content-manager/strapi-server.ts` (Strapi skips hidden types, which would leave every role with a 403). Super Admin gets it automatically; grant it to other roles in Settings → Roles. Any hidden type read by an admin panel must be listed there.
 - Frontend submits via a restricted API token; setup steps in `docs/forms-api-token.md` (`FORM_SUBMIT_TOKEN`: scopes `form.findOne` + `form-submission.create` only).
 
 ## Cache invalidation
