@@ -76,6 +76,11 @@ GOOGLE_CLIENT_SECRET=dummy
 # --- Cache revalidation ---
 REVALIDATE_SECRET=$(rand 32)
 
+# --- Draft preview ---
+# Signs the links opened by the "Preview" button on pages. Shared by the CMS and
+# the frontend; empty disables the feature.
+PREVIEW_SECRET=$(rand 32)
+
 # --- Document repository ---
 # Shared secret checked by the CMS's document-access middleware against the
 # frontend's download proxy header (x-document-access-secret). Must match on

@@ -12,7 +12,8 @@ This file is the **single source of truth for architecture decisions** — there
 
 - `develop` is the working branch (will be promoted to `main` when v1 is ready). GitHub account `Bizaarkq` is Edwin (solo dev).
 - Conventional commits, optionally gitmoji-prefixed (`✨ feat(...)`, `🐛 fix(...)`). No AI attribution.
-- Verification gate: `npx tsc --noEmit`. There is no test runner or linter configured yet — adding tests (here and in the frontend) is planned, not a decision against them.
+- Verification gate: `npx tsc --noEmit` and `pnpm test` (Node's built-in runner over `tests/`, needs Node ≥ 22.18). No linter configured yet.
+- Draft preview: `config/admin.ts` enables the "Preview" button on pages when `SITE_ORIGIN` and `PREVIEW_SECRET` are set. `src/utils/preview-url.ts` signs the link; the frontend checks it (see its CLAUDE.md → "Draft preview").
 
 ## Commands
 

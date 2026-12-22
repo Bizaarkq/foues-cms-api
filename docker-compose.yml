@@ -59,7 +59,10 @@ services:
       # Origen público del sitio Next (allowlist CORS para la subida directa de
       # documentos). Se compone desde FRONTEND_DOMAIN — un solo valor fuente; el
       # esquema se declara aquí porque el dominio solo no basta para CORS.
-      SITE_ORIGIN: https://${FRONTEND_DOMAIN:?FRONTEND_DOMAIN is required — set it in .env}
+      SITE_ORIGIN: ${SITE_ORIGIN:-https://${FRONTEND_DOMAIN:?FRONTEND_DOMAIN is required — set it in .env}}
+      # Firma los enlaces de vista previa de borradores (mismo valor en el
+      # frontend). Vacío = botón "Preview" deshabilitado.
+      PREVIEW_SECRET: ${PREVIEW_SECRET:-}
       # Secreto compartido con el frontend: deja pasar las lecturas server-to-server
       # del proxy de descargas a los archivos protegidos bajo "Documents".
       # Sin fallback a propósito (misma política que JWT_SECRET).
@@ -120,6 +123,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
       REVALIDATE_SECRET: ${REVALIDATE_SECRET}
+      PREVIEW_SECRET: ${PREVIEW_SECRET:-}
       MAGAZINE_TRACK_TOKEN: ${MAGAZINE_TRACK_TOKEN}
       SITE_USER_TOKEN: ${SITE_USER_TOKEN}
       # Repositorio de documentos: token restringido (lecturas + emisión de
