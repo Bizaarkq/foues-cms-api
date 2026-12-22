@@ -14,6 +14,7 @@ This file is the **single source of truth for architecture decisions** — there
 - Conventional commits, optionally gitmoji-prefixed (`✨ feat(...)`, `🐛 fix(...)`). No AI attribution.
 - Verification gate: `npx tsc --noEmit` and `pnpm test` (Node's built-in runner over `tests/`, needs Node ≥ 22.18). No linter configured yet.
 - Draft preview: `config/admin.ts` enables the "Preview" button on pages when `SITE_ORIGIN` and `PREVIEW_SECRET` are set. `src/utils/preview-url.ts` signs the link; the frontend checks it (see its CLAUDE.md → "Draft preview").
+- Visual editor: the local plugin `src/plugins/visual-editor` adds a panel to pages that docks a live view of the site next to Strapi's own form (needs the same settings as Draft preview). It reads the form with `useForm` and posts it to the site; the site renders it (see its CLAUDE.md → "Visual editor"). `formBlocks.ts` relies on the content manager's markup to open a block: re-check it when upgrading Strapi.
 
 ## Commands
 
