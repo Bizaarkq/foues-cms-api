@@ -19,6 +19,10 @@ function previewConfig(siteOrigin?: string, secret?: string) {
       ) {
         if (uid !== 'api::page.page' || !documentId) return null;
 
+        // Strapi only checks that someone is signed in to the admin.
+        const ability = strapi.requestContext.get()?.state?.userAbility;
+        if (!ability?.can('plugin::content-manager.explorer.read', uid)) return null;
+
         const page = await strapi
           .documents('api::page.page')
           .findOne({ documentId, status: 'draft', populate: ['route'] });
