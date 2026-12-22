@@ -86,6 +86,11 @@ export function EditorGuidePage() {
           Qué significa y cómo se usa cada campo del contenido. Buscá por nombre
           de bloque, de campo o por palabra clave.
         </Typography>
+        <Typography textColor="neutral600" tag="p">
+          Para ver la página mientras la editas, usa «Editor visual → Abrir» en el panel
+          derecho. Haz clic en un bloque para abrir sus campos. Los cambios se publican solo
+          al usar «Publicar».
+        </Typography>
       </Box>
 
       <Box marginBottom={6} maxWidth="480px">

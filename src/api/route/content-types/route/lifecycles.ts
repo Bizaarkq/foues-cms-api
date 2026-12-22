@@ -3,7 +3,8 @@
  *
  * The frontend app router owns some first segments: /revista/{slug} (magazine
  * editions), /articulos/{slug} (article detail), /login, /session-view/*
- * (internal variant for signed-in visitors), /api/* and /_next/*.
+ * (internal variant for signed-in visitors), /preview (visual editor), /api/*
+ * and /_next/*.
  * A CMS route starting with one of them would be shadowed by the static
  * Next.js route and never render. "pagina" is reserved in ANY position:
  * `{path}/pagina/{n}` is the virtual pagination child of `{path}`, so a real
@@ -20,6 +21,7 @@ const RESERVED_FIRST_SEGMENTS = [
   'articulos',
   'login',
   'session-view',
+  'preview',
   'api',
   '_next',
 ];

@@ -5,6 +5,10 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Plugin =>
     enabled: true,
     resolve: './src/plugins/table-editor',
   },
+  'visual-editor': {
+    enabled: true,
+    resolve: './src/plugins/visual-editor',
+  },
   graphql: {
     enabled: true,
     config: {
