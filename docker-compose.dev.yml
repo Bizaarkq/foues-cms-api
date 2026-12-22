@@ -22,6 +22,11 @@ services:
       dockerfile: Dockerfile
       args:
         BUILD_ENV: development
+    environment:
+      # Dev override implies dev runtime regardless of BUILD_ENV in the env
+      # file: enables bootstrap data migrations and the dev-only CSP for the
+      # Vite HMR client (config/middlewares.ts).
+      NODE_ENV: development
     volumes:
       - ./config:/opt/app/config
       - ./src:/opt/app/src

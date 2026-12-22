@@ -48,18 +48,19 @@ services:
       DATABASE_SSL: "false"
       HOST: 0.0.0.0
       PORT: 1337
-      APP_KEYS: ${STRAPI_APP_KEYS}
-      API_TOKEN_SALT: ${STRAPI_API_TOKEN_SALT}
-      ADMIN_JWT_SECRET: ${STRAPI_ADMIN_JWT_SECRET}
-      TRANSFER_TOKEN_SALT: ${STRAPI_TRANSFER_TOKEN_SALT}
-      ENCRYPTION_KEY: ${STRAPI_ENCRYPTION_KEY}
-      # Sin fallback a propósito: mejor fallar el arranque que un secret conocido
+      # Sin fallback a propósito: mejor fallar el arranque que un secret vacío o conocido
+      APP_KEYS: ${STRAPI_APP_KEYS:?STRAPI_APP_KEYS is required — run scripts/generate-env.sh}
+      API_TOKEN_SALT: ${STRAPI_API_TOKEN_SALT:?STRAPI_API_TOKEN_SALT is required — run scripts/generate-env.sh}
+      ADMIN_JWT_SECRET: ${STRAPI_ADMIN_JWT_SECRET:?STRAPI_ADMIN_JWT_SECRET is required — run scripts/generate-env.sh}
+      TRANSFER_TOKEN_SALT: ${STRAPI_TRANSFER_TOKEN_SALT:?STRAPI_TRANSFER_TOKEN_SALT is required — run scripts/generate-env.sh}
+      ENCRYPTION_KEY: ${STRAPI_ENCRYPTION_KEY:?STRAPI_ENCRYPTION_KEY is required — run scripts/generate-env.sh}
       JWT_SECRET: ${STRAPI_JWT_SECRET:?STRAPI_JWT_SECRET is required — run scripts/generate-env.sh}
       NODE_ENV: ${BUILD_ENV:-production}
       # Origen público del sitio Next (allowlist CORS para la subida directa de
-      # documentos). Se compone desde FRONTEND_DOMAIN — un solo valor fuente; el
-      # esquema se declara aquí porque el dominio solo no basta para CORS.
-      SITE_ORIGIN: https://${FRONTEND_DOMAIN:?FRONTEND_DOMAIN is required — set it in .env}
+      # documentos). Debe incluir el esquema real con el que se sirve el sitio:
+      # mientras no haya TLS, declarar SITE_ORIGIN=http://<dominio> en .env o el
+      # navegador bloquea las subidas. Vacío = https://FRONTEND_DOMAIN.
+      SITE_ORIGIN: ${SITE_ORIGIN:-https://${FRONTEND_DOMAIN:?FRONTEND_DOMAIN is required — set it in .env}}
       # Secreto compartido con el frontend: deja pasar las lecturas server-to-server
       # del proxy de descargas a los archivos protegidos bajo "Documents".
       # Sin fallback a propósito (misma política que JWT_SECRET).
@@ -80,18 +81,29 @@ services:
       start_period: 180s
 
   nginx:
-    image: nginx:alpine
+    # 1.31 incluye el módulo ACME. Con `nginx:alpine` un servidor con una imagen
+    # vieja en caché no arrancaría: `up` no vuelve a descargar un tag existente.
+    image: nginx:1.31-alpine
     container_name: nginx
     restart: unless-stopped
+    # El módulo ACME viene en la imagen oficial pero no se carga solo. Cargarlo
+    # no tiene efecto mientras TLS_MODE=off.
+    command: ["nginx", "-g", "load_module modules/ngx_http_acme_module.so; daemon off;"]
     ports:
       - "80:80"
+      - "443:443"
     environment:
       # Dominios públicos — sustituidos por envsubst en el template al arrancar.
       # Sin fallback a propósito: los dominios se declaran en .env
       FRONTEND_DOMAIN: ${FRONTEND_DOMAIN:?FRONTEND_DOMAIN is required — set it in .env}
       CMS_DOMAIN: ${CMS_DOMAIN:?CMS_DOMAIN is required — set it in .env}
+      # HTTPS con Let's Encrypt: off | on | redirect (ver deploy.md §3.9)
+      TLS_MODE: ${TLS_MODE:-off}
+      ACME_DIRECTORY_URL: ${ACME_DIRECTORY_URL:-https://acme-v02.api.letsencrypt.org/directory}
     volumes:
       - ./nginx/templates:/etc/nginx/templates:ro
+      # Cuenta ACME, certificados y claves privadas: no borrar en los deploys
+      - foues-nginx-acme:/var/cache/nginx/acme
     networks:
       - foues
     depends_on:
@@ -144,6 +156,7 @@ services:
 volumes:
   foues-cms-db:
   foues-cms-uploads:
+  foues-nginx-acme:
 
 networks:
   foues:
