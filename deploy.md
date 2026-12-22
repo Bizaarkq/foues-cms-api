@@ -121,8 +121,8 @@ PREVIEW_SECRET=...
 TLS_MODE=off
 ```
 
-Los 3 tokens (`STRAPI_API_TOKEN`, `FORM_SUBMIT_TOKEN`, `MAGAZINE_TRACK_TOKEN`)
-quedan vacíos por ahora — se generan en el paso 3.4.
+Los 5 tokens (`STRAPI_API_TOKEN`, `FORM_SUBMIT_TOKEN`, `MAGAZINE_TRACK_TOKEN`,
+`SITE_USER_TOKEN`, `DOCUMENT_TOKEN`) quedan vacíos por ahora — se generan en el paso 3.4.
 
 ### 3.3 Primer arranque
 
@@ -145,12 +145,13 @@ docker compose run --rm cms node scripts/run-data-migrations.js
 docker compose run --rm cms node scripts/create-api-tokens.js
 ```
 
-Pegá los tres valores impresos en el `.env`:
+Pegá los cinco valores impresos en el `.env`:
 
 ```bash
 STRAPI_API_TOKEN=...      # lectura GraphQL del frontend
 FORM_SUBMIT_TOKEN=...     # envío de formularios (scope mínimo)
 MAGAZINE_TRACK_TOKEN=...  # métricas de la revista (scope mínimo)
+SITE_USER_TOKEN=...       # registro de inicios de sesión (scope mínimo)
 DOCUMENT_TOKEN=...        # repositorio de documentos (scope mínimo)
 ```
 

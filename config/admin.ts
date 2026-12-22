@@ -21,8 +21,24 @@ function previewConfig(siteOrigin?: string, secret?: string) {
 
         const page = await strapi
           .documents('api::page.page')
-          .findOne({ documentId, status: 'draft', populate: ['route'] });
-        const path = (page as { route?: { path?: string } } | null)?.route?.path;
+          .findOne({
+            documentId,
+            status: 'draft',
+            // Conditions such as "is creator" are checked against the entry.
+            populate: { route: true, createdBy: { populate: ['roles'] } },
+          });
+        if (!page) return null;
+
+        // Strapi only checks that someone is signed in to the admin.
+        const userAbility = strapi.requestContext.get()?.state?.userAbility;
+        if (!userAbility) return null;
+        const permissions = strapi
+          .plugin('content-manager')
+          .service('permission-checker')
+          .create({ userAbility, model: uid });
+        if (permissions.cannot.read(page)) return null;
+
+        const path = (page as { route?: { path?: string } }).route?.path;
         // A page without a route has no address to open.
         if (!path) return null;
 

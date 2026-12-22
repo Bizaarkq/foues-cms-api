@@ -27,9 +27,11 @@ RUN apk add --no-cache vips-dev poppler-utils
 RUN corepack enable && corepack prepare pnpm@11.8.0 --activate
 ENV NODE_ENV=production
 WORKDIR /opt/app
-COPY --from=build-production /opt/app ./
+# --chown here, not `chown -R` afterwards: that took ten minutes and stored
+# every file twice in the image.
+COPY --from=build-production --chown=node:node /opt/app ./
 ENV PATH=/opt/app/node_modules/.bin:$PATH
-RUN chown -R node:node /opt/app
+RUN chown node:node /opt/app
 USER node
 EXPOSE 1337
 
