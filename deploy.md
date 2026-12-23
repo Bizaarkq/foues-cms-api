@@ -184,6 +184,8 @@ administrador. Ese usuario es el dueño del CMS: guardá la contraseña bien.
      block-group, staff, organizational-unit, form, magazine-issue,
      publication, mobile-navbar, document, document-category. Si falta uno,
      sus cambios tardan hasta 24 h en verse (caché ISR).
+   - Además, en **Media**: update y delete. Sin ellos, un cambio en una imagen
+     (punto focal, texto alternativo, reemplazo) tarda lo mismo en verse.
 3. **mainField de relaciones** (cosmético pero ayuda mucho al editor):
    Content Manager → ⚙ Configure the view → en los pickers de relación elegir
    qué campo se muestra (form→title, publications→name, route→label,
