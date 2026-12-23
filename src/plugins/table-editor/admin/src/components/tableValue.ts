@@ -7,9 +7,10 @@ export interface TableValue {
 
 // Import caps: blocks.table is served in full over public GraphQL and the grid
 // renders one controlled input per cell, so oversized imports must be rejected
-// at the door rather than committed.
-const MAX_IMPORT_ROWS = 500;
-const MAX_IMPORT_COLS = 40;
+// at the door rather than committed. The server applies the same limits to every
+// write: src/utils/table-data.ts.
+export const MAX_IMPORT_ROWS = 500;
+export const MAX_IMPORT_COLS = 40;
 export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
 
 const toCellText = (cell: unknown): string => {
@@ -17,6 +18,12 @@ const toCellText = (cell: unknown): string => {
   if (typeof cell === 'number' || typeof cell === 'boolean') return String(cell);
   return '';
 };
+
+/** Names the columns that only some row has, so its cells are never cut off. */
+const widenHeaders = (headers: string[], width: number): string[] =>
+  headers.concat(
+    Array.from({ length: Math.max(0, width - headers.length) }, (_, i) => `Columna ${headers.length + i + 1}`)
+  );
 
 /** Normalizes the stored JSON (object, or string on some load paths). */
 export const parseValue = (value: unknown): TableValue | null => {
@@ -35,12 +42,12 @@ export const parseValue = (value: unknown): TableValue | null => {
   }
 
   const { headers, rows } = candidate as { headers?: unknown; rows?: unknown };
-  if (!Array.isArray(headers) || headers.length === 0) return null;
+  if (!Array.isArray(headers)) return null;
 
-  const safeHeaders = headers.map(toCellText);
-  const safeRows = (Array.isArray(rows) ? rows : [])
-    .filter((row): row is unknown[] => Array.isArray(row))
-    .map((row) => safeHeaders.map((_, col) => toCellText(row[col])));
+  const cells = (Array.isArray(rows) ? rows : []).filter((row): row is unknown[] => Array.isArray(row));
+  const safeHeaders = widenHeaders(headers.map(toCellText), Math.max(0, ...cells.map((row) => row.length)));
+  if (safeHeaders.length === 0) return null;
+  const safeRows = cells.map((row) => safeHeaders.map((_, col) => toCellText(row[col])));
 
   return { headers: safeHeaders, rows: safeRows };
 };
@@ -69,9 +76,7 @@ export const fromImportedRows = (rawRows: unknown[][]): TableValue | string => {
     return `El archivo tiene ${width} columnas; el máximo permitido es ${MAX_IMPORT_COLS}.`;
   }
 
-  const headers = nonEmpty[0].concat(
-    Array.from({ length: width - nonEmpty[0].length }, (_, i) => `Columna ${nonEmpty[0].length + i + 1}`)
-  );
+  const headers = widenHeaders(nonEmpty[0], width);
   if (headers.every((header) => header.trim() === '')) {
     return 'La primera fila del archivo (los encabezados) está vacía.';
   }
