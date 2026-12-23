@@ -6,6 +6,8 @@ import { createPortal } from 'react-dom';
 
 import { toLiveBlocks, type ZoneItem } from '../liveBlocks';
 import { findBlock, openBlock } from '../formBlocks';
+import { useBlockActions } from '../useBlockActions';
+import { BlockPicker } from './BlockPicker';
 
 /** Marks messages of the visual editor; the site uses the same value. */
 const SOURCE = 'foues-visual-editor';
@@ -48,6 +50,19 @@ export function LiveView({ documentId, saved, onClose }: LiveViewProps) {
   const [device, setDevice] = React.useState(DEVICES[0]);
   const iframe = React.useRef<HTMLIFrameElement>(null);
 
+  // Position to select once the change that caused it is on both sides.
+  const select = React.useRef<number | null>();
+  const toOpen = React.useRef<number | null>(null);
+  const actions = useBlockActions(typed ?? [], saved, (index) => {
+    select.current = index;
+    toOpen.current = index;
+  });
+  const { canEdit } = actions;
+  const run = React.useRef(actions.run);
+  React.useEffect(() => {
+    run.current = actions.run;
+  });
+
   const send = React.useCallback(
     (message: object) => {
       if (!url) return;
@@ -66,6 +81,7 @@ export function LiveView({ documentId, saved, onClose }: LiveViewProps) {
       if (event.data.type === 'ready') setLoads((count) => count + 1);
       if (event.data.type === 'expired') reload();
       if (event.data.type === 'select') openBlock(event.data.index);
+      if (event.data.type === 'action') run.current(event.data);
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
@@ -73,19 +89,29 @@ export function LiveView({ documentId, saved, onClose }: LiveViewProps) {
 
   // Sends the latest content at most once per interval, also while typing.
   // `saved` changes after saving, and then relations have to be read again.
-  const latest = React.useRef({ typed, saved });
+  const latest = React.useRef({ typed, saved, canEdit });
   const timer = React.useRef<number>();
   React.useEffect(() => {
-    latest.current = { typed, saved };
+    latest.current = { typed, saved, canEdit };
     if (loads === 0 || timer.current) return;
     timer.current = window.setTimeout(() => {
       timer.current = undefined;
-      const blocks = toLiveBlocks(latest.current.typed, latest.current.saved);
+      const now = latest.current;
+      const blocks = toLiveBlocks(now.typed, now.saved);
+      const keys = now.canEdit ? (now.typed ?? []).map((block) => block.__temp_key__) : null;
       // Plain data only: the form can hold values that cannot be posted.
-      send({ type: 'content', blocks: JSON.parse(JSON.stringify(blocks)) });
+      send({ type: 'content', blocks: JSON.parse(JSON.stringify(blocks)), keys, select: select.current });
+      select.current = undefined;
     }, UPDATE_INTERVAL_MS);
-  }, [loads, typed, saved, send]);
+  }, [loads, typed, saved, canEdit, send]);
   React.useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  // A block that was added, moved or restored opens in the form.
+  React.useEffect(() => {
+    if (toOpen.current === null) return;
+    openBlock(toOpen.current);
+    toOpen.current = null;
+  }, [typed]);
 
   // Working on a block in the form brings it into view on the page.
   React.useEffect(() => {
@@ -134,6 +160,14 @@ export function LiveView({ documentId, saved, onClose }: LiveViewProps) {
             Cerrar
           </Button>
         </Flex>
+        {actions.removed && (
+          <Flex role="status" background="neutral800" padding={2} gap={3} justifyContent="center">
+            <Typography textColor="neutral0">Se eliminó el bloque «{actions.removed.name}».</Typography>
+            <Button size="S" variant="secondary" onClick={actions.removed.undo}>
+              Deshacer
+            </Button>
+          </Flex>
+        )}
         {problem ? (
           <Box padding={6}>
             <Typography role="alert">{problem}</Typography>
@@ -142,6 +176,7 @@ export function LiveView({ documentId, saved, onClose }: LiveViewProps) {
           url && <ScaledFrame ref={iframe} src={url} width={device.width} />
         )}
       </Flex>
+      {actions.picker && <BlockPicker {...actions.picker} />}
     </>,
     document.body
   );
