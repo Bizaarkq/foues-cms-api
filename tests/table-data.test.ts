@@ -20,6 +20,11 @@ test('saves a correct table, also as text and with uneven rows', async () => {
   assert.equal(await save({ headers: ['A'], rows: rows(MAX_TABLE_ROWS) }), 'saved');
 });
 
+test('does not block a page whose stored table has gaps the admin reads as empty', async () => {
+  assert.equal(await save({ headers: ['A', null], rows: [['x', null]] }), 'saved');
+  assert.equal(await save({ headers: ['A'] }), 'saved');
+});
+
 test('leaves an empty table to the required check of Strapi', async () => {
   assert.equal(await save(null), 'saved');
   assert.equal(await save(undefined), 'saved');

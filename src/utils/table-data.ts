@@ -7,7 +7,8 @@ export const MAX_TABLE_ROWS = 500;
 export const MAX_TABLE_COLS = 40;
 const MAX_TABLE_BYTES = 5 * 1024 * 1024;
 
-const isCell = (value: unknown) => ['string', 'number', 'boolean'].includes(typeof value);
+// Older tables may have null cells or no rows; the admin and the site read both as empty.
+const isCell = (value: unknown) => value === null || ['string', 'number', 'boolean'].includes(typeof value);
 const isRow = (value: unknown): value is unknown[] => Array.isArray(value) && value.every(isCell);
 
 /** Why a `blocks.table` value cannot be saved, or null when it can. */
@@ -21,11 +22,12 @@ function tableProblem(data: unknown): string | null {
   } catch {
     table = null;
   }
-  if (!isRow(table?.headers) || !Array.isArray(table.rows) || !table.rows.every(isRow)) {
+  const rows = table?.rows ?? [];
+  if (!isRow(table?.headers) || !Array.isArray(rows) || !rows.every(isRow)) {
     return 'debe tener el formato { headers: string[], rows: string[][] }';
   }
-  if (table.rows.length > MAX_TABLE_ROWS) return `tiene más de ${MAX_TABLE_ROWS} filas`;
-  if ([table.headers, ...table.rows].some((row: unknown[]) => row.length > MAX_TABLE_COLS)) {
+  if (rows.length > MAX_TABLE_ROWS) return `tiene más de ${MAX_TABLE_ROWS} filas`;
+  if ([table.headers, ...rows].some((row: unknown[]) => row.length > MAX_TABLE_COLS)) {
     return `tiene más de ${MAX_TABLE_COLS} columnas`;
   }
   return null;
