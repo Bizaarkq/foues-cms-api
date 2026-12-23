@@ -11,9 +11,9 @@ import {
   Typography,
 } from '@strapi/design-system';
 
-import { ImportPreviewModal } from './ImportPreviewModal';
-import { parseCsvFile, parseExcelFile } from './parsers';
-import { MAX_IMPORT_FILE_BYTES, fromImportedRows, type TableValue } from './tableValue';
+import { ImportPreviewModal, type ImportPreview } from './ImportPreviewModal';
+import { parseCsvFile, parseExcelFile, type ParsedFile } from './parsers';
+import { MAX_IMPORT_FILE_BYTES, fromImportedRows } from './tableValue';
 import { useTableValue } from './useTableValue';
 
 /**
@@ -71,7 +71,7 @@ const TableEditorInput = React.forwardRef<HTMLDivElement, TableEditorInputProps>
     } = useTableValue(name);
 
     const [importError, setImportError] = React.useState<string | null>(null);
-    const [preview, setPreview] = React.useState<TableValue | null>(null);
+    const [preview, setPreview] = React.useState<ImportPreview | null>(null);
     const [importing, setImporting] = React.useState(false);
     const fileInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -79,6 +79,8 @@ const TableEditorInput = React.forwardRef<HTMLDivElement, TableEditorInputProps>
 
     const handleFile = async (file: File) => {
       setImportError(null);
+      // The table of a previous file must not stay ready to confirm.
+      setPreview(null);
 
       if (file.size > MAX_IMPORT_FILE_BYTES) {
         setImportError(
@@ -91,24 +93,24 @@ const TableEditorInput = React.forwardRef<HTMLDivElement, TableEditorInputProps>
 
       try {
         const extension = file.name.toLowerCase().split('.').pop() ?? '';
-        let rawRows: unknown[][];
+        let parsed: ParsedFile;
 
         if (extension === 'csv') {
-          rawRows = await parseCsvFile(file);
+          parsed = await parseCsvFile(file);
         } else if (extension === 'xlsx' || extension === 'xls') {
-          rawRows = await parseExcelFile(file);
+          parsed = await parseExcelFile(file);
         } else {
           setImportError('Formato no soportado. Seleccioná un archivo .csv, .xlsx o .xls.');
           return;
         }
 
-        const result = fromImportedRows(rawRows);
+        const result = fromImportedRows(parsed.rows);
         if (typeof result === 'string') {
           setImportError(result);
           return;
         }
 
-        setPreview(result);
+        setPreview({ table: result, warning: parsed.warning });
       } catch {
         setImportError(
           'No se pudo leer el archivo. Verificá que no esté dañado e intentá de nuevo.'
@@ -129,7 +131,7 @@ const TableEditorInput = React.forwardRef<HTMLDivElement, TableEditorInputProps>
 
     const confirmImport = () => {
       if (preview) {
-        commit(preview);
+        commit(preview.table);
         setPreview(null);
       }
     };

@@ -4,9 +4,14 @@ import type { TableValue } from './tableValue';
 
 const PREVIEW_ROW_LIMIT = 50;
 
+export interface ImportPreview {
+  table: TableValue;
+  warning: string | null;
+}
+
 interface ImportPreviewModalProps {
   /** The table read from the file; the modal is open while there is one. */
-  preview: TableValue | null;
+  preview: ImportPreview | null;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -26,17 +31,22 @@ export const ImportPreviewModal = ({ preview, onCancel, onConfirm }: ImportPrevi
       <Modal.Body>
         {preview && (
           <Flex direction="column" alignItems="stretch" gap={2}>
+            {preview.warning && (
+              <Box background="warning100" padding={3} hasRadius role="status">
+                <Typography textColor="warning700">{preview.warning}</Typography>
+              </Box>
+            )}
             <Typography variant="pi" textColor="neutral600">
-              {preview.rows.length === 1
+              {preview.table.rows.length === 1
                 ? 'Se importará 1 fila.'
-                : `Se importarán ${preview.rows.length} filas.`}{' '}
+                : `Se importarán ${preview.table.rows.length} filas.`}{' '}
               Los datos reemplazan el contenido actual de la grilla y quedan editables.
             </Typography>
             <Box overflow="auto">
               <table style={{ borderCollapse: 'collapse', width: '100%' }}>
                 <thead>
                   <tr>
-                    {preview.headers.map((header, col) => (
+                    {preview.table.headers.map((header, col) => (
                       <th
                         key={col}
                         style={{
@@ -51,7 +61,7 @@ export const ImportPreviewModal = ({ preview, onCancel, onConfirm }: ImportPrevi
                   </tr>
                 </thead>
                 <tbody>
-                  {preview.rows.slice(0, PREVIEW_ROW_LIMIT).map((row, rowIndex) => (
+                  {preview.table.rows.slice(0, PREVIEW_ROW_LIMIT).map((row, rowIndex) => (
                     <tr key={rowIndex}>
                       {row.map((cell, col) => (
                         <td
@@ -69,9 +79,9 @@ export const ImportPreviewModal = ({ preview, onCancel, onConfirm }: ImportPrevi
                 </tbody>
               </table>
             </Box>
-            {preview.rows.length > PREVIEW_ROW_LIMIT && (
+            {preview.table.rows.length > PREVIEW_ROW_LIMIT && (
               <Typography variant="pi" textColor="neutral600">
-                Mostrando las primeras {PREVIEW_ROW_LIMIT} filas de {preview.rows.length}.
+                Mostrando las primeras {PREVIEW_ROW_LIMIT} filas de {preview.table.rows.length}.
               </Typography>
             )}
           </Flex>
