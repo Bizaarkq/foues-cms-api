@@ -9,9 +9,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ github.ref }}
-  # Every commit of a shared branch keeps its own result.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A new push cancels the older run of its pull request. Shared branches group
+  # by commit, so each of their commits keeps its own result.
+  group: checks-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
 
 jobs:
   checks:
