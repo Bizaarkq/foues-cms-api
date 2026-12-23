@@ -94,7 +94,9 @@ Seed data lives in `src/seeds/` (JSON) and is applied by ordered data migrations
 
 ## Cache invalidation
 
-Content changes notify the frontend through a Strapi webhook (configured in Admin → Settings → Webhooks, not in code) pointing at the frontend's `/api/revalidate` route handler. The handler maps `route`/`page`/`magazine-issue` to their tags and treats ANY other model as "expire all pages" — so the webhook must have create/update/delete/publish/unpublish entry events enabled for **all content types that feed rendering** (footer, global-theme, block-group, staff, organizational-unit, form, magazine-issue, mobile-navbar…), not just page/route.
+Content changes notify the frontend through a Strapi webhook (configured in Admin → Settings → Webhooks, not in code) pointing at the frontend's `/api/revalidate` route handler. The handler maps `route`/`page`/`magazine-issue` to their tags and treats ANY other model as "expire all pages" — so the webhook must have create/update/delete/publish/unpublish entry events enabled for **all content types that feed rendering** (footer, global-theme, block-group, staff, organizational-unit, form, magazine-issue, mobile-navbar…), not just page/route. Enable **media update/delete** too: they refresh everything that shows photos, so a new focal point is visible at once.
+
+Editors upload one original per photo and set its focal point in the media library; the frontend resizes and crops it. Do not add per-field size options.
 
 ## Schema conventions
 
