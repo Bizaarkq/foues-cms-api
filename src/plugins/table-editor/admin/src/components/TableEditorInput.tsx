@@ -7,11 +7,14 @@ import {
   Field,
   Flex,
   IconButton,
-  Modal,
   TextInput,
   Typography,
 } from '@strapi/design-system';
-import { useField } from '@strapi/strapi/admin';
+
+import { ImportPreviewModal, type ImportPreview } from './ImportPreviewModal';
+import { parseCsvFile, parseExcelFile, type ParsedFile } from './parsers';
+import { MAX_IMPORT_FILE_BYTES, fromImportedRows } from './tableValue';
+import { useTableValue } from './useTableValue';
 
 /**
  * TableEditorInput — admin UI for the plugin::table-editor.table custom field.
@@ -23,11 +26,6 @@ import { useField } from '@strapi/strapi/admin';
  * because onChange only ever receives a normalized TableValue (or null).
  */
 
-interface TableValue {
-  headers: string[];
-  rows: string[][];
-}
-
 interface TableEditorInputProps {
   attribute?: { type: string; customField?: string };
   disabled?: boolean;
@@ -37,120 +35,6 @@ interface TableEditorInputProps {
   name: string;
   required?: boolean;
 }
-
-const PREVIEW_ROW_LIMIT = 50;
-
-// Import caps: blocks.table is served in full over public GraphQL and the grid
-// renders one controlled input per cell, so oversized imports must be rejected
-// at the door rather than committed.
-const MAX_IMPORT_ROWS = 500;
-const MAX_IMPORT_COLS = 40;
-const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
-
-const toCellText = (cell: unknown): string => {
-  if (typeof cell === 'string') return cell;
-  if (typeof cell === 'number' || typeof cell === 'boolean') return String(cell);
-  return '';
-};
-
-/** Normalizes the stored JSON (object, or string on some load paths). */
-const parseValue = (value: unknown): TableValue | null => {
-  let candidate: unknown = value;
-
-  if (typeof candidate === 'string') {
-    try {
-      candidate = JSON.parse(candidate);
-    } catch {
-      return null;
-    }
-  }
-
-  if (typeof candidate !== 'object' || candidate === null || Array.isArray(candidate)) {
-    return null;
-  }
-
-  const { headers, rows } = candidate as { headers?: unknown; rows?: unknown };
-  if (!Array.isArray(headers) || headers.length === 0) return null;
-
-  const safeHeaders = headers.map(toCellText);
-  const safeRows = (Array.isArray(rows) ? rows : [])
-    .filter((row): row is unknown[] => Array.isArray(row))
-    .map((row) => safeHeaders.map((_, col) => toCellText(row[col])));
-
-  return { headers: safeHeaders, rows: safeRows };
-};
-
-/**
- * Builds a TableValue from raw file rows (first row becomes the headers).
- * Returns a Spanish error message when the content is unusable.
- */
-const fromImportedRows = (rawRows: unknown[][]): TableValue | string => {
-  const rows = rawRows
-    .filter((row): row is unknown[] => Array.isArray(row))
-    .map((row) => row.map(toCellText));
-
-  const nonEmpty = rows.filter((row) => row.some((cell) => cell.trim() !== ''));
-  if (nonEmpty.length === 0) {
-    return 'El archivo está vacío o no contiene datos legibles.';
-  }
-
-  if (nonEmpty.length - 1 > MAX_IMPORT_ROWS) {
-    return `El archivo tiene ${nonEmpty.length - 1} filas de datos; el máximo permitido es ${MAX_IMPORT_ROWS}.`;
-  }
-
-  // Widen to the longest row so ragged input never loses cells silently.
-  const width = Math.max(...nonEmpty.map((row) => row.length));
-  if (width > MAX_IMPORT_COLS) {
-    return `El archivo tiene ${width} columnas; el máximo permitido es ${MAX_IMPORT_COLS}.`;
-  }
-
-  const headers = nonEmpty[0].concat(
-    Array.from({ length: width - nonEmpty[0].length }, (_, i) => `Columna ${nonEmpty[0].length + i + 1}`)
-  );
-  if (headers.every((header) => header.trim() === '')) {
-    return 'La primera fila del archivo (los encabezados) está vacía.';
-  }
-
-  return {
-    headers,
-    rows: nonEmpty.slice(1).map((row) => headers.map((_, col) => row[col] ?? '')),
-  };
-};
-
-const parseCsvFile = async (file: File): Promise<unknown[][]> => {
-  const { default: Papa } = await import('papaparse');
-
-  return new Promise((resolve, reject) => {
-    Papa.parse<string[]>(file, {
-      skipEmptyLines: 'greedy',
-      complete: (results) => {
-        if (results.data.length === 0 && results.errors.length > 0) {
-          reject(new Error(results.errors[0].message));
-        } else {
-          resolve(results.data);
-        }
-      },
-      error: (error: Error) => reject(error),
-    });
-  });
-};
-
-const parseExcelFile = async (file: File): Promise<unknown[][]> => {
-  const XLSX = await import('xlsx');
-  const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: 'array' });
-  const sheetName = workbook.SheetNames[0];
-
-  if (!sheetName) {
-    throw new Error('workbook has no sheets');
-  }
-
-  return XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets[sheetName], {
-    header: 1,
-    raw: false,
-    defval: '',
-  });
-};
 
 const TrashIcon = () => (
   <svg
@@ -173,73 +57,30 @@ const TrashIcon = () => (
 
 const TableEditorInput = React.forwardRef<HTMLDivElement, TableEditorInputProps>(
   ({ hint, disabled = false, labelAction, label, name, required = false }, ref) => {
-    const field = useField<unknown>(name);
-    const table = React.useMemo(() => parseValue(field.value), [field.value]);
+    const {
+      field,
+      table,
+      commit,
+      updateHeader,
+      updateCell,
+      addRow,
+      addColumn,
+      removeRow,
+      removeColumn,
+      createEmptyTable,
+    } = useTableValue(name);
 
     const [importError, setImportError] = React.useState<string | null>(null);
-    const [preview, setPreview] = React.useState<TableValue | null>(null);
+    const [preview, setPreview] = React.useState<ImportPreview | null>(null);
     const [importing, setImporting] = React.useState(false);
     const fileInputRef = React.useRef<HTMLInputElement>(null);
-
-    const commit = (next: TableValue | null) => {
-      field.onChange(name, next);
-    };
-
-    // --- manual grid edition -------------------------------------------------
-
-    const updateHeader = (col: number, text: string) => {
-      if (!table) return;
-      const headers = table.headers.map((h, i) => (i === col ? text : h));
-      commit({ headers, rows: table.rows });
-    };
-
-    const updateCell = (rowIndex: number, col: number, text: string) => {
-      if (!table) return;
-      const rows = table.rows.map((row, r) =>
-        r === rowIndex ? row.map((cell, c) => (c === col ? text : cell)) : row
-      );
-      commit({ headers: table.headers, rows });
-    };
-
-    const addRow = () => {
-      if (!table) return;
-      commit({ headers: table.headers, rows: [...table.rows, table.headers.map(() => '')] });
-    };
-
-    const addColumn = () => {
-      if (!table) return;
-      commit({
-        headers: [...table.headers, ''],
-        rows: table.rows.map((row) => [...row, '']),
-      });
-    };
-
-    const removeRow = (rowIndex: number) => {
-      if (!table) return;
-      commit({ headers: table.headers, rows: table.rows.filter((_, r) => r !== rowIndex) });
-    };
-
-    const removeColumn = (col: number) => {
-      if (!table) return;
-      if (table.headers.length === 1) {
-        // Removing the last column leaves no table at all.
-        commit(null);
-        return;
-      }
-      commit({
-        headers: table.headers.filter((_, c) => c !== col),
-        rows: table.rows.map((row) => row.filter((_, c) => c !== col)),
-      });
-    };
-
-    const createEmptyTable = () => {
-      commit({ headers: ['', ''], rows: [['', '']] });
-    };
 
     // --- CSV / Excel import --------------------------------------------------
 
     const handleFile = async (file: File) => {
       setImportError(null);
+      // The table of a previous file must not stay ready to confirm.
+      setPreview(null);
 
       if (file.size > MAX_IMPORT_FILE_BYTES) {
         setImportError(
@@ -252,24 +93,24 @@ const TableEditorInput = React.forwardRef<HTMLDivElement, TableEditorInputProps>
 
       try {
         const extension = file.name.toLowerCase().split('.').pop() ?? '';
-        let rawRows: unknown[][];
+        let parsed: ParsedFile;
 
         if (extension === 'csv') {
-          rawRows = await parseCsvFile(file);
+          parsed = await parseCsvFile(file);
         } else if (extension === 'xlsx' || extension === 'xls') {
-          rawRows = await parseExcelFile(file);
+          parsed = await parseExcelFile(file);
         } else {
           setImportError('Formato no soportado. Seleccioná un archivo .csv, .xlsx o .xls.');
           return;
         }
 
-        const result = fromImportedRows(rawRows);
+        const result = fromImportedRows(parsed.rows);
         if (typeof result === 'string') {
           setImportError(result);
           return;
         }
 
-        setPreview(result);
+        setPreview({ table: result, warning: parsed.warning });
       } catch {
         setImportError(
           'No se pudo leer el archivo. Verificá que no esté dañado e intentá de nuevo.'
@@ -290,7 +131,7 @@ const TableEditorInput = React.forwardRef<HTMLDivElement, TableEditorInputProps>
 
     const confirmImport = () => {
       if (preview) {
-        commit(preview);
+        commit(preview.table);
         setPreview(null);
       }
     };
@@ -444,78 +285,11 @@ const TableEditorInput = React.forwardRef<HTMLDivElement, TableEditorInputProps>
           <Field.Error />
         </Flex>
 
-        <Modal.Root
-          open={preview !== null}
-          onOpenChange={(open: boolean) => {
-            if (!open) setPreview(null);
-          }}
-        >
-          <Modal.Content>
-            <Modal.Header>
-              <Modal.Title>Vista previa de la importación</Modal.Title>
-            </Modal.Header>
-            <Modal.Body>
-              {preview && (
-                <Flex direction="column" alignItems="stretch" gap={2}>
-                  <Typography variant="pi" textColor="neutral600">
-                    {preview.rows.length === 1
-                      ? 'Se importará 1 fila.'
-                      : `Se importarán ${preview.rows.length} filas.`}{' '}
-                    Los datos reemplazan el contenido actual de la grilla y quedan editables.
-                  </Typography>
-                  <Box overflow="auto">
-                    <table style={{ borderCollapse: 'collapse', width: '100%' }}>
-                      <thead>
-                        <tr>
-                          {preview.headers.map((header, col) => (
-                            <th
-                              key={col}
-                              style={{
-                                padding: '6px 8px',
-                                textAlign: 'left',
-                                borderBottom: '1px solid #ddd',
-                              }}
-                            >
-                              <Typography fontWeight="bold">{header || '—'}</Typography>
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {preview.rows.slice(0, PREVIEW_ROW_LIMIT).map((row, rowIndex) => (
-                          <tr key={rowIndex}>
-                            {row.map((cell, col) => (
-                              <td
-                                key={col}
-                                style={{
-                                  padding: '6px 8px',
-                                  borderBottom: '1px solid #eee',
-                                }}
-                              >
-                                <Typography>{cell}</Typography>
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </Box>
-                  {preview.rows.length > PREVIEW_ROW_LIMIT && (
-                    <Typography variant="pi" textColor="neutral600">
-                      Mostrando las primeras {PREVIEW_ROW_LIMIT} filas de {preview.rows.length}.
-                    </Typography>
-                  )}
-                </Flex>
-              )}
-            </Modal.Body>
-            <Modal.Footer>
-              <Modal.Close>
-                <Button variant="tertiary">Cancelar</Button>
-              </Modal.Close>
-              <Button onClick={confirmImport}>Usar estos datos</Button>
-            </Modal.Footer>
-          </Modal.Content>
-        </Modal.Root>
+        <ImportPreviewModal
+          preview={preview}
+          onCancel={() => setPreview(null)}
+          onConfirm={confirmImport}
+        />
       </Field.Root>
     );
   }
