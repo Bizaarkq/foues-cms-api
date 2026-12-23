@@ -15,6 +15,7 @@ This file is the **single source of truth for architecture decisions** — there
 - Verification gate: `npx tsc --noEmit` and `pnpm test` (Node's built-in runner over `tests/`, needs Node ≥ 22.18). No linter configured yet.
 - Draft preview: `config/admin.ts` enables the "Preview" button on pages when `SITE_ORIGIN` and `PREVIEW_SECRET` are set. `src/utils/preview-url.ts` signs the link; the frontend checks it (see its CLAUDE.md → "Draft preview").
 - Visual editor: the local plugin `src/plugins/visual-editor` adds a panel to pages that docks a live view of the site next to Strapi's own form (needs the same settings as Draft preview). It reads the form with `useForm` and posts it to the site; the site renders it (see its CLAUDE.md → "Visual editor"). `formBlocks.ts` relies on the content manager's markup to open a block: re-check it when upgrading Strapi.
+- **Small commits, reviewed one by one**: at most 400 changed lines per commit (added + removed, generated files aside), with its tests and docs, and passing types and tests on its own. Review each one right after committing it (`gentle-ai review`, `--base-ref HEAD~1`). 400 is what a person can review well; the tool itself stops somewhere between 153 KB / 1,800 lines (accepted) and 170 KB / 2,200 lines (refused), measured with 5.3.1. Never cut tests or comments to fit: split by behavior.
 
 ## Commands
 
