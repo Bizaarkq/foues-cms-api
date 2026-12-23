@@ -101,6 +101,7 @@ Content changes notify the frontend through a Strapi webhook (configured in Admi
 - Field documentation for editors lives in the **"Guía del editor"** admin page — source of truth: `src/admin/extensions/EditorGuide/fields-doc.ts`. When adding or changing an editor-facing field, update its entry there (that file replaced the ~113 tooltips).
 - `info.displayName`/`info.description` are in **Spanish** (editors are es-SV); block components carry an `info.icon` (Content-Type Builder icon key) so the dynamic-zone picker is scannable. NEVER change `singularName`/`pluralName`/`collectionName` — they define uids/API routes.
 - Icon fields use `plugin::strapi-lucide-icons.icon`, which stores **kebab-case** Lucide names (`book-open`, `map-pin`). PascalCase values will not render in the frontend's `LucideIcon` component.
+- **Tables (`blocks.table`)** hold `{ headers: string[], rows: string[][] }`, at most 500 rows, 40 columns and 5 MB. The document service middleware in `src/utils/table-data.ts` rejects anything else from every API; the import of the `table-editor` plugin has the same limits, and a test keeps them equal. Knex writes (data migrations) skip that check.
 
 ## Database gotchas
 
