@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { copyBlock, newBlock, relationFields } from '../src/plugins/visual-editor/admin/src/blockData.ts';
+import { clampWidth } from '../src/plugins/visual-editor/admin/src/splitWidth.ts';
 
 const components = {
   'blocks.hours': {
@@ -56,4 +57,12 @@ test('a copy is a new block: no ids of saved components, but the same content', 
 test('names the relations of a block, which a copy cannot bring along', () => {
   assert.deepEqual(relationFields('blocks.hours', components), ['form']);
   assert.deepEqual(relationFields('elements.row', components), []);
+});
+
+test('the live view keeps a usable width, whatever was stored', () => {
+  assert.equal(clampWidth('48'), 48);
+  assert.equal(clampWidth(5), 30);
+  assert.equal(clampWidth(95), 70);
+  assert.equal(clampWidth(null), 55);
+  assert.equal(clampWidth('x'), 55);
 });

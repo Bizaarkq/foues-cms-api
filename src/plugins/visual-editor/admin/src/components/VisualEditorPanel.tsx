@@ -34,7 +34,7 @@ function OpenLiveView({ documentId, saved }: { documentId: string; saved?: ZoneI
   const [isOpen, setIsOpen] = React.useState(false);
 
   return (
-    <Flex direction="column" alignItems="stretch" width="100%">
+    <Flex direction="column" alignItems="stretch" width="100%" data-visual-editor-panel>
       <Button variant={isOpen ? 'tertiary' : 'secondary'} fullWidth onClick={() => setIsOpen(!isOpen)}>
         {isOpen ? 'Cerrar' : 'Abrir'}
       </Button>

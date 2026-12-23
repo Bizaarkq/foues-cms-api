@@ -8,24 +8,29 @@ import { toLiveBlocks, type ZoneItem } from '../liveBlocks';
 import { findBlock, openBlock } from '../formBlocks';
 import { useBlockActions } from '../useBlockActions';
 import { BlockPicker } from './BlockPicker';
+import { SplitHandle, useSplitWidth } from './SplitHandle';
 
 /** Marks messages of the visual editor; the site uses the same value. */
 const SOURCE = 'foues-visual-editor';
 const UPDATE_INTERVAL_MS = 250;
-const VIEW_WIDTH = '55vw';
 
 /**
  * The form moves to the right and the view takes the left of the window. The
  * form is Strapi's own, so fields, validation, permissions and saving are the
- * ones editors already know.
+ * ones editors already know. Its side panels stay in sight, so saving and
+ * publishing never need a scroll.
  */
-const LAYOUT = `
+const layout = (width: number) => `
   #main-content {
     position: fixed;
-    inset: 0 0 0 ${VIEW_WIDTH};
+    inset: 0 0 0 ${width}vw;
     overflow: auto;
     z-index: 3;
     background: inherit;
+  }
+  #main-content :has(> aside [data-visual-editor-panel]) {
+    position: sticky;
+    top: 16px;
   }
 `;
 
@@ -47,6 +52,7 @@ export function LiveView({ documentId, saved, onClose }: LiveViewProps) {
   const { url, problem, reload } = useViewUrl(documentId);
   // Counts loads: the view asks for the content again each time it opens.
   const [loads, setLoads] = React.useState(0);
+  const [width, setWidth] = useSplitWidth();
   const [device, setDevice] = React.useState(DEVICES[0]);
   const iframe = React.useRef<HTMLIFrameElement>(null);
 
@@ -126,7 +132,7 @@ export function LiveView({ documentId, saved, onClose }: LiveViewProps) {
 
   return createPortal(
     <>
-      <style>{LAYOUT}</style>
+      <style>{layout(width)}</style>
       <Flex
         tag="section"
         aria-label="Vista en vivo de la página"
@@ -137,10 +143,8 @@ export function LiveView({ documentId, saved, onClose }: LiveViewProps) {
         top={0}
         bottom={0}
         left={0}
-        width={VIEW_WIDTH}
+        width={`${width}vw`}
         zIndex={4}
-        borderColor="neutral200"
-        borderWidth="0 1px 0 0"
       >
         <Flex background="neutral0" padding={2} gap={2} justifyContent="space-between">
           <Flex gap={1} role="group" aria-label="Tamaño de pantalla">
@@ -176,6 +180,7 @@ export function LiveView({ documentId, saved, onClose }: LiveViewProps) {
           url && <ScaledFrame ref={iframe} src={url} width={device.width} />
         )}
       </Flex>
+      <SplitHandle width={width} onChange={setWidth} />
       {actions.picker && <BlockPicker {...actions.picker} />}
     </>,
     document.body
