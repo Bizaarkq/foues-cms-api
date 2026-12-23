@@ -13,6 +13,9 @@ import {
 } from '@strapi/design-system';
 import { useField } from '@strapi/strapi/admin';
 
+import { parseCsvFile, parseExcelFile } from './parsers';
+import { MAX_IMPORT_FILE_BYTES, fromImportedRows, parseValue, type TableValue } from './tableValue';
+
 /**
  * TableEditorInput — admin UI for the plugin::table-editor.table custom field.
  *
@@ -22,11 +25,6 @@ import { useField } from '@strapi/strapi/admin';
  * errors stay in the admin (Spanish copy) — invalid data is never saved
  * because onChange only ever receives a normalized TableValue (or null).
  */
-
-interface TableValue {
-  headers: string[];
-  rows: string[][];
-}
 
 interface TableEditorInputProps {
   attribute?: { type: string; customField?: string };
@@ -39,118 +37,6 @@ interface TableEditorInputProps {
 }
 
 const PREVIEW_ROW_LIMIT = 50;
-
-// Import caps: blocks.table is served in full over public GraphQL and the grid
-// renders one controlled input per cell, so oversized imports must be rejected
-// at the door rather than committed.
-const MAX_IMPORT_ROWS = 500;
-const MAX_IMPORT_COLS = 40;
-const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
-
-const toCellText = (cell: unknown): string => {
-  if (typeof cell === 'string') return cell;
-  if (typeof cell === 'number' || typeof cell === 'boolean') return String(cell);
-  return '';
-};
-
-/** Normalizes the stored JSON (object, or string on some load paths). */
-const parseValue = (value: unknown): TableValue | null => {
-  let candidate: unknown = value;
-
-  if (typeof candidate === 'string') {
-    try {
-      candidate = JSON.parse(candidate);
-    } catch {
-      return null;
-    }
-  }
-
-  if (typeof candidate !== 'object' || candidate === null || Array.isArray(candidate)) {
-    return null;
-  }
-
-  const { headers, rows } = candidate as { headers?: unknown; rows?: unknown };
-  if (!Array.isArray(headers) || headers.length === 0) return null;
-
-  const safeHeaders = headers.map(toCellText);
-  const safeRows = (Array.isArray(rows) ? rows : [])
-    .filter((row): row is unknown[] => Array.isArray(row))
-    .map((row) => safeHeaders.map((_, col) => toCellText(row[col])));
-
-  return { headers: safeHeaders, rows: safeRows };
-};
-
-/**
- * Builds a TableValue from raw file rows (first row becomes the headers).
- * Returns a Spanish error message when the content is unusable.
- */
-const fromImportedRows = (rawRows: unknown[][]): TableValue | string => {
-  const rows = rawRows
-    .filter((row): row is unknown[] => Array.isArray(row))
-    .map((row) => row.map(toCellText));
-
-  const nonEmpty = rows.filter((row) => row.some((cell) => cell.trim() !== ''));
-  if (nonEmpty.length === 0) {
-    return 'El archivo está vacío o no contiene datos legibles.';
-  }
-
-  if (nonEmpty.length - 1 > MAX_IMPORT_ROWS) {
-    return `El archivo tiene ${nonEmpty.length - 1} filas de datos; el máximo permitido es ${MAX_IMPORT_ROWS}.`;
-  }
-
-  // Widen to the longest row so ragged input never loses cells silently.
-  const width = Math.max(...nonEmpty.map((row) => row.length));
-  if (width > MAX_IMPORT_COLS) {
-    return `El archivo tiene ${width} columnas; el máximo permitido es ${MAX_IMPORT_COLS}.`;
-  }
-
-  const headers = nonEmpty[0].concat(
-    Array.from({ length: width - nonEmpty[0].length }, (_, i) => `Columna ${nonEmpty[0].length + i + 1}`)
-  );
-  if (headers.every((header) => header.trim() === '')) {
-    return 'La primera fila del archivo (los encabezados) está vacía.';
-  }
-
-  return {
-    headers,
-    rows: nonEmpty.slice(1).map((row) => headers.map((_, col) => row[col] ?? '')),
-  };
-};
-
-const parseCsvFile = async (file: File): Promise<unknown[][]> => {
-  const { default: Papa } = await import('papaparse');
-
-  return new Promise((resolve, reject) => {
-    Papa.parse<string[]>(file, {
-      skipEmptyLines: 'greedy',
-      complete: (results) => {
-        if (results.data.length === 0 && results.errors.length > 0) {
-          reject(new Error(results.errors[0].message));
-        } else {
-          resolve(results.data);
-        }
-      },
-      error: (error: Error) => reject(error),
-    });
-  });
-};
-
-const parseExcelFile = async (file: File): Promise<unknown[][]> => {
-  const XLSX = await import('xlsx');
-  const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: 'array' });
-  const sheetName = workbook.SheetNames[0];
-
-  if (!sheetName) {
-    throw new Error('workbook has no sheets');
-  }
-
-  return XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets[sheetName], {
-    header: 1,
-    raw: false,
-    defval: '',
-  });
-};
 
 const TrashIcon = () => (
   <svg
