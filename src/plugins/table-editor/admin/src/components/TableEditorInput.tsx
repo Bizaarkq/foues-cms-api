@@ -7,14 +7,14 @@ import {
   Field,
   Flex,
   IconButton,
-  Modal,
   TextInput,
   Typography,
 } from '@strapi/design-system';
-import { useField } from '@strapi/strapi/admin';
 
+import { ImportPreviewModal } from './ImportPreviewModal';
 import { parseCsvFile, parseExcelFile } from './parsers';
-import { MAX_IMPORT_FILE_BYTES, fromImportedRows, parseValue, type TableValue } from './tableValue';
+import { MAX_IMPORT_FILE_BYTES, fromImportedRows, type TableValue } from './tableValue';
+import { useTableValue } from './useTableValue';
 
 /**
  * TableEditorInput — admin UI for the plugin::table-editor.table custom field.
@@ -35,8 +35,6 @@ interface TableEditorInputProps {
   name: string;
   required?: boolean;
 }
-
-const PREVIEW_ROW_LIMIT = 50;
 
 const TrashIcon = () => (
   <svg
@@ -59,68 +57,23 @@ const TrashIcon = () => (
 
 const TableEditorInput = React.forwardRef<HTMLDivElement, TableEditorInputProps>(
   ({ hint, disabled = false, labelAction, label, name, required = false }, ref) => {
-    const field = useField<unknown>(name);
-    const table = React.useMemo(() => parseValue(field.value), [field.value]);
+    const {
+      field,
+      table,
+      commit,
+      updateHeader,
+      updateCell,
+      addRow,
+      addColumn,
+      removeRow,
+      removeColumn,
+      createEmptyTable,
+    } = useTableValue(name);
 
     const [importError, setImportError] = React.useState<string | null>(null);
     const [preview, setPreview] = React.useState<TableValue | null>(null);
     const [importing, setImporting] = React.useState(false);
     const fileInputRef = React.useRef<HTMLInputElement>(null);
-
-    const commit = (next: TableValue | null) => {
-      field.onChange(name, next);
-    };
-
-    // --- manual grid edition -------------------------------------------------
-
-    const updateHeader = (col: number, text: string) => {
-      if (!table) return;
-      const headers = table.headers.map((h, i) => (i === col ? text : h));
-      commit({ headers, rows: table.rows });
-    };
-
-    const updateCell = (rowIndex: number, col: number, text: string) => {
-      if (!table) return;
-      const rows = table.rows.map((row, r) =>
-        r === rowIndex ? row.map((cell, c) => (c === col ? text : cell)) : row
-      );
-      commit({ headers: table.headers, rows });
-    };
-
-    const addRow = () => {
-      if (!table) return;
-      commit({ headers: table.headers, rows: [...table.rows, table.headers.map(() => '')] });
-    };
-
-    const addColumn = () => {
-      if (!table) return;
-      commit({
-        headers: [...table.headers, ''],
-        rows: table.rows.map((row) => [...row, '']),
-      });
-    };
-
-    const removeRow = (rowIndex: number) => {
-      if (!table) return;
-      commit({ headers: table.headers, rows: table.rows.filter((_, r) => r !== rowIndex) });
-    };
-
-    const removeColumn = (col: number) => {
-      if (!table) return;
-      if (table.headers.length === 1) {
-        // Removing the last column leaves no table at all.
-        commit(null);
-        return;
-      }
-      commit({
-        headers: table.headers.filter((_, c) => c !== col),
-        rows: table.rows.map((row) => row.filter((_, c) => c !== col)),
-      });
-    };
-
-    const createEmptyTable = () => {
-      commit({ headers: ['', ''], rows: [['', '']] });
-    };
 
     // --- CSV / Excel import --------------------------------------------------
 
@@ -330,78 +283,11 @@ const TableEditorInput = React.forwardRef<HTMLDivElement, TableEditorInputProps>
           <Field.Error />
         </Flex>
 
-        <Modal.Root
-          open={preview !== null}
-          onOpenChange={(open: boolean) => {
-            if (!open) setPreview(null);
-          }}
-        >
-          <Modal.Content>
-            <Modal.Header>
-              <Modal.Title>Vista previa de la importación</Modal.Title>
-            </Modal.Header>
-            <Modal.Body>
-              {preview && (
-                <Flex direction="column" alignItems="stretch" gap={2}>
-                  <Typography variant="pi" textColor="neutral600">
-                    {preview.rows.length === 1
-                      ? 'Se importará 1 fila.'
-                      : `Se importarán ${preview.rows.length} filas.`}{' '}
-                    Los datos reemplazan el contenido actual de la grilla y quedan editables.
-                  </Typography>
-                  <Box overflow="auto">
-                    <table style={{ borderCollapse: 'collapse', width: '100%' }}>
-                      <thead>
-                        <tr>
-                          {preview.headers.map((header, col) => (
-                            <th
-                              key={col}
-                              style={{
-                                padding: '6px 8px',
-                                textAlign: 'left',
-                                borderBottom: '1px solid #ddd',
-                              }}
-                            >
-                              <Typography fontWeight="bold">{header || '—'}</Typography>
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {preview.rows.slice(0, PREVIEW_ROW_LIMIT).map((row, rowIndex) => (
-                          <tr key={rowIndex}>
-                            {row.map((cell, col) => (
-                              <td
-                                key={col}
-                                style={{
-                                  padding: '6px 8px',
-                                  borderBottom: '1px solid #eee',
-                                }}
-                              >
-                                <Typography>{cell}</Typography>
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </Box>
-                  {preview.rows.length > PREVIEW_ROW_LIMIT && (
-                    <Typography variant="pi" textColor="neutral600">
-                      Mostrando las primeras {PREVIEW_ROW_LIMIT} filas de {preview.rows.length}.
-                    </Typography>
-                  )}
-                </Flex>
-              )}
-            </Modal.Body>
-            <Modal.Footer>
-              <Modal.Close>
-                <Button variant="tertiary">Cancelar</Button>
-              </Modal.Close>
-              <Button onClick={confirmImport}>Usar estos datos</Button>
-            </Modal.Footer>
-          </Modal.Content>
-        </Modal.Root>
+        <ImportPreviewModal
+          preview={preview}
+          onCancel={() => setPreview(null)}
+          onConfirm={confirmImport}
+        />
       </Field.Root>
     );
   }
